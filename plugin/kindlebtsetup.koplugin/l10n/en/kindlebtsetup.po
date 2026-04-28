@@ -1,0 +1,274 @@
+# English translation for kindlebtsetup.koplugin
+# This file is distributed under the MIT license.
+#
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "蓝牙连接向导"
+msgstr "Bluetooth Setup Wizard"
+
+msgid "环境检查"
+msgstr "Environment Check"
+
+msgid "一键系统准备"
+msgstr "One-Tap System Prep"
+
+msgid "扫描蓝牙设备"
+msgstr "Scan Bluetooth Devices"
+
+msgid "手动输入 MAC 配对"
+msgstr "Pair by MAC Address"
+
+msgid "已配对设备"
+msgstr "Paired Devices"
+
+msgid "一键回滚"
+msgstr "One-Tap Rollback"
+
+msgid "关闭"
+msgstr "Close"
+
+msgid "取消"
+msgstr "Cancel"
+
+msgid "继续"
+msgstr "Continue"
+
+msgid "回滚"
+msgstr "Rollback"
+
+msgid "配对"
+msgstr "Pair"
+
+msgid "写入"
+msgstr "Save"
+
+msgid "是"
+msgstr "Yes"
+
+msgid "否"
+msgstr "No"
+
+msgid "否，需要强确认"
+msgstr "No, strong confirmation required"
+
+msgid "存在"
+msgstr "Present"
+
+msgid "缺失"
+msgstr "Missing"
+
+msgid "无"
+msgstr "None"
+
+msgid "未知"
+msgstr "Unknown"
+
+msgid "未知 Kindle 型号"
+msgstr "Unknown Kindle model"
+
+msgid "未知错误"
+msgstr "Unknown error"
+
+msgid "蓝牙连接向导环境检查"
+msgstr "Bluetooth Setup Wizard Environment Check"
+
+msgid "Kindle：%s"
+msgstr "Kindle: %s"
+
+msgid "设备型号：%s"
+msgstr "Device model: %s"
+
+msgid "已验证型号：%s"
+msgstr "Verified model: %s"
+
+msgid "ace_bt_cli：%s"
+msgstr "ace_bt_cli: %s"
+
+msgid "蓝牙状态：%s"
+msgstr "Bluetooth state: %s"
+
+msgid "已开启"
+msgstr "On"
+
+msgid "未开启"
+msgstr "Off"
+
+msgid "udev 辅助脚本：%s"
+msgstr "udev helper script: %s"
+
+msgid "udev 规则：%s"
+msgstr "udev rule: %s"
+
+msgid "已安装"
+msgstr "Installed"
+
+msgid "未安装或内容不同"
+msgstr "Not installed or content differs"
+
+msgid "dmcc.sh：%s"
+msgstr "dmcc.sh: %s"
+
+msgid "需要补丁"
+msgstr "Patch required"
+
+msgid "已补丁或无需修改"
+msgstr "Patched or not needed"
+
+msgid "最近备份：%s"
+msgstr "Latest backup: %s"
+
+msgid "当前设备不是 Kindle，不能执行系统准备。"
+msgstr "This device is not a Kindle. System prep cannot run."
+
+msgid "未找到 /usr/bin/ace_bt_cli，不能执行蓝牙配对。"
+msgstr "/usr/bin/ace_bt_cli was not found. Bluetooth pairing cannot run."
+
+msgid "将写入蓝牙 HID 所需的系统文件，并创建可回滚备份。是否继续？"
+msgstr "This will write the system files required for Bluetooth HID and create a rollback backup. Continue?"
+
+msgid "当前型号未在插件内标记为已验证：%s\n\n继续可能造成系统异常。插件会先备份并提供一键回滚，但仍建议只在已确认兼容的 Kindle 上执行。\n\n是否继续？"
+msgstr "This model is not marked as verified by the plugin: %s\n\nContinuing may cause system problems. The plugin will create a backup and provide one-tap rollback, but you should only run this on a confirmed compatible Kindle.\n\nContinue?"
+
+msgid "已写入 dev_is_keyboard.sh"
+msgstr "Wrote dev_is_keyboard.sh"
+
+msgid "写入 dev_is_keyboard.sh 失败"
+msgstr "Failed to write dev_is_keyboard.sh"
+
+msgid "已写入 udev 规则"
+msgstr "Wrote udev rule"
+
+msgid "写入 udev 规则失败"
+msgstr "Failed to write udev rule"
+
+msgid "已补丁 dmcc.sh"
+msgstr "Patched dmcc.sh"
+
+msgid "dmcc.sh 补丁失败：%s"
+msgstr "dmcc.sh patch failed: %s"
+
+msgid "dmcc.sh 未修改：%s"
+msgstr "dmcc.sh unchanged: %s"
+
+msgid "已处理 CoreDump 禁用标记"
+msgstr "Handled CoreDump disable markers"
+
+msgid "udev 输出："
+msgstr "udev output:"
+
+msgid "已重新加载 udev 规则"
+msgstr "Reloaded udev rules"
+
+msgid "未找到 dmcc.sh"
+msgstr "dmcc.sh not found"
+
+msgid "未找到可识别的 if 行"
+msgstr "No recognizable if line found"
+
+msgid "未找到需要反转的 CoreDump 条件"
+msgstr "No CoreDump condition needing inversion was found"
+
+msgid "当前 ace_bt_cli help 输出未显示 classic scan 支持。"
+msgstr "The current ace_bt_cli help output does not show classic scan support."
+
+msgid "没有扫描到可配对设备。HID 设备可能被 Kindle 的扫描结果过滤。"
+msgstr "No pairable devices were found. HID devices may be filtered from Kindle scan results."
+
+msgid "可以继续手动输入蓝牙 MAC 地址配对。"
+msgstr "You can continue by entering the Bluetooth MAC address manually."
+
+msgid "扫描输出："
+msgstr "Scan output:"
+
+msgid "手动输入 MAC"
+msgstr "Enter MAC Manually"
+
+msgid "扫描到 %d 个设备\n\n选择设备开始配对。"
+msgstr "Found %d device(s)\n\nSelect a device to start pairing."
+
+msgid "请输入经典蓝牙设备 MAC 地址："
+msgstr "Enter the Classic Bluetooth device MAC address:"
+
+msgid "MAC 地址格式无效"
+msgstr "Invalid MAC address format"
+
+msgid "将配对设备：%s\n\n请确认设备处于配对模式。"
+msgstr "Pair device: %s\n\nMake sure the device is in pairing mode."
+
+msgid "配对命令已完成：%s"
+msgstr "Pair command completed: %s"
+
+msgid "已配对设备：%s"
+msgstr "Paired device: %s"
+
+msgid "未在 Kindle 配置中找到该设备。"
+msgstr "This device was not found in the Kindle configuration."
+
+msgid "输入设备：%s"
+msgstr "Input device: %s"
+
+msgid "输入设备：未发现"
+msgstr "Input device: not found"
+
+msgid "输入设备：未发现。可稍后重新打开已配对设备列表。"
+msgstr "Input device: not found. You can reopen the paired device list later."
+
+msgid "ace_bt_cli 输出："
+msgstr "ace_bt_cli output:"
+
+msgid "写入控制器插件设置"
+msgstr "Save to Controller Plugin"
+
+msgid "暂无已配对蓝牙设备"
+msgstr "No paired Bluetooth devices"
+
+msgid "名称：%s"
+msgstr "Name: %s"
+
+msgid "MAC：%s"
+msgstr "MAC: %s"
+
+msgid "类型：%s"
+msgstr "Type: %s"
+
+msgid "地址类型：%s"
+msgstr "Address type: %s"
+
+msgid "将控制器插件的 device_path 设置为：\n%s\n\n现有按键映射会保留。"
+msgstr "Set the controller plugin device_path to:\n%s\n\nExisting key mappings will be preserved."
+
+msgid "已写入控制器插件设置"
+msgstr "Controller plugin settings saved"
+
+msgid "写入控制器插件设置失败"
+msgstr "Failed to save controller plugin settings"
+
+msgid "未找到可回滚备份"
+msgstr "No rollback backup found"
+
+msgid "备份清单不可读取：%s"
+msgstr "Backup manifest cannot be read: %s"
+
+msgid "将从最近备份回滚系统配置：\n%s\n\n不会删除 Kindle 已配对蓝牙设备。是否继续？"
+msgstr "Rollback system configuration from the latest backup:\n%s\n\nKindle paired Bluetooth devices will not be deleted. Continue?"
+
+msgid "已还原：%s"
+msgstr "Restored: %s"
+
+msgid "还原失败：%s"
+msgstr "Restore failed: %s"
+
+msgid "已删除新建文件：%s"
+msgstr "Deleted newly created file: %s"
+
+msgid "已删除本插件创建的标记：%s"
+msgstr "Deleted marker created by this plugin: %s"
+
+msgid "已恢复控制器插件 device_path"
+msgstr "Restored controller plugin device_path"
+
+msgid "恢复控制器插件 device_path 失败"
+msgstr "Failed to restore controller plugin device_path"
