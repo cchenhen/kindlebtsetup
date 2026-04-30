@@ -113,6 +113,62 @@ tests["parseBtConfig reads paired device sections"] = function()
     assert_equal(devices[1].dev_type, "Peripheral")
 end
 
+tests["buildAceBtCliCommand uses argv form and caps output"] = function()
+    local command = Core.buildAceBtCliCommand("/usr/bin/ace_bt_cli", { "classic", "scan" }, 8, 20000)
+    assert_truthy(command:match("timeout 8 '/usr/bin/ace_bt_cli' 'classic' 'scan'"), command)
+    assert_truthy(command:match("head %-c 20000"), command)
+    assert_nil(command:match("printf"), "command must not pipe interactive stdin into ace_bt_cli")
+end
+
+tests["buildDeviceInventory marks paired devices as paired"] = function()
+    local inventory = Core.buildDeviceInventory({
+        { mac = "AA:BB:CC:DD:EE:FF", name = "8BitDo Micro" },
+    }, {}, {})
+
+    assert_equal(#inventory, 1)
+    assert_equal(inventory[1].status, "paired")
+    assert_equal(inventory[1].paired, true)
+    assert_equal(inventory[1].input_path, nil)
+end
+
+tests["buildDeviceInventory marks paired devices with input path as ready"] = function()
+    local inventory = Core.buildDeviceInventory({
+        { mac = "AA:BB:CC:DD:EE:FF", name = "8BitDo Micro" },
+    }, {}, {
+        ["8BitDo Micro"] = "/dev/input/event4",
+    })
+
+    assert_equal(#inventory, 1)
+    assert_equal(inventory[1].status, "ready")
+    assert_equal(inventory[1].input_path, "/dev/input/event4")
+end
+
+tests["buildDeviceInventory merges scanned duplicates into paired devices"] = function()
+    local inventory = Core.buildDeviceInventory({
+        { mac = "AA:BB:CC:DD:EE:FF", name = "8BitDo Micro" },
+    }, {
+        { mac = "aa-bb-cc-dd-ee-ff", name = "8BitDo Micro Scan" },
+    }, {})
+
+    assert_equal(#inventory, 1)
+    assert_equal(inventory[1].mac, "AA:BB:CC:DD:EE:FF")
+    assert_equal(inventory[1].name, "8BitDo Micro")
+    assert_equal(inventory[1].paired, true)
+    assert_equal(inventory[1].scanned, true)
+    assert_equal(inventory[1].status, "paired")
+end
+
+tests["buildDeviceInventory keeps scanned-only devices as scanned"] = function()
+    local inventory = Core.buildDeviceInventory({}, {
+        { mac = "11:22:33:44:55:66", name = "New Remote" },
+    }, {})
+
+    assert_equal(#inventory, 1)
+    assert_equal(inventory[1].status, "scanned")
+    assert_equal(inventory[1].paired, nil)
+    assert_equal(inventory[1].scanned, true)
+end
+
 local passed = 0
 for name, test in pairs(tests) do
     io.write("RUN ", name, "\n")

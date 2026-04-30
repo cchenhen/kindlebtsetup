@@ -25,9 +25,9 @@ The plugin creates a transactional backup before writing files and provides one-
 
 - Environment check for Kindle status, Bluetooth state, system file state, and latest backup.
 - One-tap system prep for the udev rule and helper script needed by Bluetooth HID devices.
-- Bluetooth scan using `ace_bt_cli` `classic scan` when available.
+- Device Connection reads Kindle paired devices first and discovers matching `/dev/input/eventX` paths.
+- Bluetooth scan is a secondary entry that uses `ace_bt_cli` `classic scan` when available and merges results into Device Connection.
 - Manual MAC fallback when HID devices are filtered from scan results.
-- Paired device list from Kindle Bluetooth configuration.
 - Input path discovery through `/sys/class/input/event*/device/name`.
 - Optional write-back to `settings/kindlebtcontroller.lua` while preserving key mappings.
 - One-tap rollback for system files, plugin-created markers, and the previous controller `device_path`.
@@ -53,10 +53,10 @@ Restart KOReader, then open "Bluetooth Setup Wizard" from the tools menu.
 
 1. Open "Environment Check".
 2. Run "One-Tap System Prep".
-3. Put the Bluetooth device into pairing mode.
-4. Run "Scan Bluetooth Devices".
-5. If scan does not show the HID device, use "Pair by MAC Address".
-6. After pairing, save the discovered input path to the controller plugin from the result screen or paired device list.
+3. Pair the device in Kindle Bluetooth settings, or use the plugin's scan/manual MAC fallback.
+4. Open "Device Connection" and refresh the device list.
+5. If the device is shown as ready, tap it and save the input path to the controller plugin.
+6. If the device is paired but has no input path, turn on the device, wait for connection, then refresh.
 7. Open `kindlebtcontroller.koplugin` to test buttons and configure mappings.
 
 ### Backup and Rollback

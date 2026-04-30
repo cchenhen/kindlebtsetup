@@ -83,7 +83,7 @@ function Core.serialize(value, level)
         end)
 
         local parts = { "{\n" }
-        for _, key in ipairs(keys) do
+        for _index, key in ipairs(keys) do
             table.insert(parts, next_indent .. keyToString(key) .. " = " .. Core.serialize(value[key], level + 1) .. ",\n")
         end
         table.insert(parts, indent .. "}")
@@ -111,6 +111,20 @@ end
 function Core.shellQuote(value)
     local text = tostring(value or "")
     return "'" .. text:gsub("'", "'\\''") .. "'"
+end
+
+function Core.buildAceBtCliCommand(binary, args, timeout_seconds, max_bytes)
+    local parts = {
+        "timeout",
+        tostring(timeout_seconds or 10),
+        Core.shellQuote(binary),
+    }
+
+    for _index, arg in ipairs(args or {}) do
+        table.insert(parts, Core.shellQuote(arg))
+    end
+
+    return string.format("(%s) 2>&1 | head -c %d", table.concat(parts, " "), max_bytes or 20000)
 end
 
 function Core.parseBtConfig(content)
@@ -142,6 +156,80 @@ function Core.parseBtConfig(content)
     end
 
     return devices
+end
+
+function Core.buildDeviceInventory(paired_devices, scanned_devices, input_paths_by_name)
+    local by_key = {}
+    local order = {}
+
+    local function getKey(device)
+        local mac = Core.normalizeMac(device and device.mac)
+        if mac then return "mac:" .. mac end
+        local name = trim(device and device.name)
+        if name ~= "" then return "name:" .. name end
+        return nil
+    end
+
+    local function ensureDevice(device)
+        local key = getKey(device)
+        if not key then return nil end
+
+        if not by_key[key] then
+            by_key[key] = {}
+            table.insert(order, by_key[key])
+        end
+        return by_key[key]
+    end
+
+    for _index, device in ipairs(paired_devices or {}) do
+        local item = ensureDevice(device)
+        if item then
+            item.paired = true
+            item.mac = Core.normalizeMac(device.mac) or item.mac
+            item.name = item.name or device.name
+            item.dev_type = item.dev_type or device.dev_type
+            item.addr_type = item.addr_type or device.addr_type
+            item.service = item.service or device.service
+        end
+    end
+
+    for _index, device in ipairs(scanned_devices or {}) do
+        local item = ensureDevice(device)
+        if item then
+            item.scanned = true
+            item.mac = item.mac or Core.normalizeMac(device.mac)
+            item.name = item.name or device.name
+            item.raw = item.raw or device.raw
+        end
+    end
+
+    for _index, item in ipairs(order) do
+        if item.name and input_paths_by_name then
+            item.input_path = input_paths_by_name[item.name]
+        end
+
+        if not item.name or item.name == "" then
+            item.status = "incomplete"
+        elseif item.input_path then
+            item.status = "ready"
+        elseif item.paired then
+            item.status = "paired"
+        else
+            item.status = "scanned"
+        end
+    end
+
+    local status_rank = { ready = 1, paired = 2, incomplete = 3, scanned = 4 }
+    table.sort(order, function(left, right)
+        local left_rank = status_rank[left.status] or 99
+        local right_rank = status_rank[right.status] or 99
+        if left_rank ~= right_rank then
+            return left_rank < right_rank
+        end
+        return tostring(left.name or left.mac) < tostring(right.name or right.mac)
+    end)
+
+    return order
 end
 
 function Core.deviceLabel(device)

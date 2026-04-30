@@ -5,6 +5,7 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local ConfirmBox = require("ui/widget/confirmbox")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
+local Trapper = require("ui/trapper")
 local DataStorage = require("datastorage")
 local logger = require("logger")
 local _ = require("gettext_btsetup")
@@ -19,6 +20,7 @@ local BT_CONFIG_PATH = "/var/local/zbluetooth/bt_config.conf"
 local BACKUP_ROOT = "/mnt/us/kindlebtsetup-backups"
 local LATEST_BACKUP_FILE = BACKUP_ROOT .. "/latest"
 local CONTROLLER_SETTINGS = DataStorage:getSettingsDir() .. "/kindlebtcontroller.lua"
+local DEFAULT_CMD_OUTPUT_LIMIT = 20000
 
 local CORE_DUMP_MARKERS = {
     "/mnt/us/DISABLE_CORE_DUMP",
@@ -84,16 +86,32 @@ function KindleBtSetup:removePath(path)
     os.remove(path)
 end
 
-function KindleBtSetup:runCommand(command)
+function KindleBtSetup:runCommand(command, max_bytes)
+    max_bytes = max_bytes or DEFAULT_CMD_OUTPUT_LIMIT
     logger.info("Kindle BT Setup command:", command)
-    local handle = io.popen(command .. " 2>&1")
+    local limited_command = string.format("(%s) 2>&1 | head -c %d", command, max_bytes)
+    local handle = io.popen(limited_command)
     if not handle then
         return ""
     end
     local output = handle:read("*all") or ""
     handle:close()
+    if #output >= max_bytes then
+        output = output .. "\n[Kindle BT Setup: output truncated]\n"
+    end
     logger.info("Kindle BT Setup command output:", output)
     return output
+end
+
+function KindleBtSetup:runStringTaskWithTrap(message, task, on_done)
+    Trapper:wrap(function()
+        local completed, result = Trapper:dismissableRunInSubprocess(task, message, true)
+        if not completed then
+            UIManager:show(InfoMessage:new { text = _("操作已取消"), timeout = 2 })
+            return
+        end
+        on_done(result or "")
+    end)
 end
 
 function KindleBtSetup:mkdir(path)
@@ -115,7 +133,7 @@ function KindleBtSetup:getDeviceModelName()
         "/etc/version.txt",
     }
 
-    for _, path in ipairs(candidates) do
+    for _index, path in ipairs(candidates) do
         local content = self:readFile(path)
         if content and trim(content) ~= "" then
             return trim(content:gsub("%z", ""))
@@ -218,7 +236,7 @@ function KindleBtSetup:createManifest()
     self:backupFile(manifest, UDEV_RULE_PATH, backup_dir, 2)
     self:backupFile(manifest, DMCC_PATH, backup_dir, 3)
 
-    for _, marker_path in ipairs(CORE_DUMP_MARKERS) do
+    for _index, marker_path in ipairs(CORE_DUMP_MARKERS) do
         manifest.markers[marker_path] = {
             existed = self:fileExists(marker_path),
             created_by_plugin = false,
@@ -309,7 +327,7 @@ function KindleBtSetup:buildEnvironmentReport()
         string.format(_("dmcc.sh：%s"), dmcc_needs_patch and _("需要补丁") or (dmcc_error or _("已补丁或无需修改"))),
     }
 
-    for _, marker_path in ipairs(CORE_DUMP_MARKERS) do
+    for _index, marker_path in ipairs(CORE_DUMP_MARKERS) do
         table.insert(lines, string.format(_("%s：%s"), marker_path, self:fileExists(marker_path) and _("存在") or _("缺失")))
     end
 
@@ -392,7 +410,7 @@ function KindleBtSetup:prepareSystem()
         table.insert(messages, patch_reason and string.format(_("dmcc.sh 未修改：%s"), patch_reason) or _("dmcc.sh 已补丁或无需修改"))
     end
 
-    for _, marker_path in ipairs(CORE_DUMP_MARKERS) do
+    for _index, marker_path in ipairs(CORE_DUMP_MARKERS) do
         if not manifest.markers[marker_path].existed then
             self:writeFile(marker_path, "")
             manifest.markers[marker_path].created_by_plugin = true
@@ -425,29 +443,51 @@ function KindleBtSetup:prepareSystem()
     UIManager:show(result_dialog)
 end
 
-function KindleBtSetup:runAceBtCli(commands, timeout_seconds)
-    local args = {}
-    for _, command in ipairs(commands) do
-        table.insert(args, Core.shellQuote(command))
+function KindleBtSetup:runAceBtCli(args, timeout_seconds, max_bytes)
+    local command = Core.buildAceBtCliCommand(ACE_BT_CLI, args, timeout_seconds or 10, max_bytes or DEFAULT_CMD_OUTPUT_LIMIT)
+    logger.info("Kindle BT Setup ace_bt_cli:", table.concat(args or {}, " "))
+    local handle = io.popen(command)
+    if not handle then return "" end
+    local output = handle:read("*all") or ""
+    handle:close()
+    if #output >= (max_bytes or DEFAULT_CMD_OUTPUT_LIMIT) then
+        output = output .. "\n[Kindle BT Setup: output truncated]\n"
     end
-    local command = string.format("printf '%%s\\n' %s | timeout %d %s", table.concat(args, " "), timeout_seconds or 10, ACE_BT_CLI)
-    return self:runCommand(command)
+    logger.info("Kindle BT Setup ace_bt_cli output:", output)
+    return output
+end
+
+function KindleBtSetup:runAceBtCliSequence(sequence)
+    local outputs = {}
+    for _index, spec in ipairs(sequence) do
+        table.insert(outputs, "$ ace_bt_cli " .. table.concat(spec.args, " "))
+        table.insert(outputs, self:runAceBtCli(spec.args, spec.timeout, spec.max_bytes))
+    end
+    return table.concat(outputs, "\n")
 end
 
 function KindleBtSetup:scanBluetoothDevices()
     if not self:ensureCanRunSystemActions() then return end
 
-    local help_output = self:runAceBtCli({ "help" }, 4)
-    local supports_scan = help_output:lower():match("classic") and help_output:lower():match("scan")
-    local scan_output = self:runAceBtCli({ "enable", "classic scan" }, 15)
-    local devices = Core.parseScanOutput(scan_output)
+    self:runStringTaskWithTrap(_("正在扫描蓝牙设备..."), function()
+        local help_output = self:runAceBtCli({ "help" }, 4, 12000)
+        local scan_output = self:runAceBtCliSequence({
+            { args = { "enable" }, timeout = 4, max_bytes = 6000 },
+            { args = { "classic", "scan" }, timeout = 8, max_bytes = 20000 },
+            { args = { "classic", "stopscan" }, timeout = 2, max_bytes = 4000 },
+        })
+        return help_output .. "\n\n--- scan ---\n" .. scan_output
+    end, function(output)
+        local supports_scan = output:lower():match("classic") and output:lower():match("scan")
+        local devices = Core.parseScanOutput(output)
 
-    if not supports_scan or #devices == 0 then
-        self:showScanFallback(scan_output, supports_scan)
-        return
-    end
+        if not supports_scan or #devices == 0 then
+            self:showScanFallback(output, supports_scan)
+            return
+        end
 
-    self:showScanDeviceList(devices, scan_output)
+        self:showDeviceConnectionHub(devices, output)
+    end)
 end
 
 function KindleBtSetup:showScanFallback(scan_output, supports_scan)
@@ -457,12 +497,21 @@ function KindleBtSetup:showScanFallback(scan_output, supports_scan)
         title = table.concat({
             reason,
             "",
-            _("可以继续手动输入蓝牙 MAC 地址配对。"),
+            _("可以先在 Kindle 蓝牙设置中配对，再回到设备连接页刷新；也可以继续手动输入 MAC 地址配对。"),
             "",
             _("扫描输出："),
             trim(scan_output),
         }, "\n"),
         buttons = {
+            {
+                {
+                    text = _("设备连接"),
+                    callback = function()
+                        UIManager:close(dialog)
+                        self:showDeviceConnectionHub()
+                    end,
+                },
+            },
             {
                 {
                     text = _("手动输入 MAC"),
@@ -485,7 +534,7 @@ end
 
 function KindleBtSetup:showScanDeviceList(devices, scan_output)
     local rows = {}
-    for _, device in ipairs(devices) do
+    for _index, device in ipairs(devices) do
         local captured = device
         table.insert(rows, {
             {
@@ -571,16 +620,18 @@ function KindleBtSetup:confirmPairDevice(mac, name)
 end
 
 function KindleBtSetup:pairDevice(mac)
-    local output = self:runAceBtCli({
-        "radiostate",
-        "enable",
-        "pair " .. mac,
-        "connectedlist",
-    }, 25)
-
-    local device = self:findPairedDeviceByMac(mac)
-    local input_path = device and self:getInputDevicePathByName(device.name) or nil
-    self:showPairResult(mac, output, device, input_path)
+    self:runStringTaskWithTrap(_("正在配对蓝牙设备..."), function()
+        return self:runAceBtCliSequence({
+            { args = { "radiostate" }, timeout = 4, max_bytes = 6000 },
+            { args = { "enable" }, timeout = 4, max_bytes = 6000 },
+            { args = { "pair", mac }, timeout = 18, max_bytes = 16000 },
+            { args = { "connectedlist" }, timeout = 5, max_bytes = 8000 },
+        })
+    end, function(output)
+        local device = self:findPairedDeviceByMac(mac)
+        local input_path = device and self:getInputDevicePathByName(device.name) or nil
+        self:showPairResult(mac, output, device, input_path)
+    end)
 end
 
 function KindleBtSetup:showPairResult(mac, output, device, input_path)
@@ -632,7 +683,7 @@ end
 
 function KindleBtSetup:findPairedDeviceByMac(mac)
     local normalized = Core.normalizeMac(mac)
-    for _, device in ipairs(self:readBtConfigDevices()) do
+    for _index, device in ipairs(self:readBtConfigDevices()) do
         if device.mac == normalized then
             return device
         end
@@ -654,47 +705,205 @@ function KindleBtSetup:getInputDevicePathByName(name)
     return nil
 end
 
-function KindleBtSetup:showPairedDevices()
-    local devices = self:readBtConfigDevices()
-    if #devices == 0 then
-        UIManager:show(InfoMessage:new { text = _("暂无已配对蓝牙设备"), timeout = 3 })
-        return
+function KindleBtSetup:getInputDevicePathMap()
+    local map = {}
+    for event_id = 0, 63 do
+        local path = string.format("/sys/class/input/event%d/device/name", event_id)
+        local content = self:readFile(path)
+        local name = content and trim(content)
+        if name and name ~= "" and not map[name] then
+            map[name] = string.format("/dev/input/event%d", event_id)
+        end
+    end
+    return map
+end
+
+function KindleBtSetup:getDeviceInventory(scanned_devices)
+    return Core.buildDeviceInventory(
+        self:readBtConfigDevices(),
+        scanned_devices or {},
+        self:getInputDevicePathMap()
+    )
+end
+
+function KindleBtSetup:getDeviceStatusText(device)
+    if device.status == "ready" then
+        return string.format(_("可用：%s"), device.input_path)
+    elseif device.status == "paired" then
+        return _("已配对，未发现输入设备")
+    elseif device.status == "scanned" then
+        return _("扫描到，点击配对")
+    end
+    return _("信息不完整")
+end
+
+function KindleBtSetup:getInventoryDeviceLabel(device)
+    return string.format("%s\n%s", Core.deviceLabel(device), self:getDeviceStatusText(device))
+end
+
+function KindleBtSetup:showDeviceConnectionHub(scanned_devices, scan_output)
+    local inventory = self:getDeviceInventory(scanned_devices)
+    local button_rows = {}
+    local title_lines = { _("设备连接") }
+
+    if not self:isSystemPrepared() then
+        table.insert(title_lines, "")
+        table.insert(title_lines, _("系统准备未完成：建议先执行一键系统准备"))
     end
 
-    local rows = {}
-    for _, device in ipairs(devices) do
-        local captured = device
-        local input_path = self:getInputDevicePathByName(captured.name)
-        local label = Core.deviceLabel(captured)
-        if input_path then
-            label = label .. " - " .. input_path
-        end
-        table.insert(rows, {
-            {
-                text = label,
-                callback = function()
-                    self:showPairedDeviceDetails(captured)
-                end,
-            },
-        })
+    if scanned_devices then
+        table.insert(title_lines, "")
+        table.insert(title_lines, string.format(_("扫描结果已合并：%d 个设备"), #scanned_devices))
     end
-    table.insert(rows, {
+
+    if #inventory == 0 then
+        table.insert(title_lines, "")
+        table.insert(title_lines, _("暂无已配对蓝牙设备。可先在 Kindle 蓝牙设置中配对，或使用扫描/手动 MAC。"))
+    else
+        for _index, device in ipairs(inventory) do
+            local captured = device
+            table.insert(button_rows, {
+                {
+                    text = self:getInventoryDeviceLabel(captured),
+                    callback = function()
+                        if self.device_hub_dialog then
+                            UIManager:close(self.device_hub_dialog)
+                            self.device_hub_dialog = nil
+                        end
+                        self:handleInventoryDevice(captured)
+                    end,
+                },
+            })
+        end
+    end
+
+    table.insert(button_rows, {
         {
-            text = _("关闭"),
+            text = _("刷新设备列表"),
             callback = function()
-                if self.paired_dialog then UIManager:close(self.paired_dialog) end
+                if self.device_hub_dialog then
+                    UIManager:close(self.device_hub_dialog)
+                    self.device_hub_dialog = nil
+                end
+                self:showDeviceConnectionHub()
+            end,
+        },
+        {
+            text = _("扫描蓝牙设备"),
+            callback = function()
+                if self.device_hub_dialog then
+                    UIManager:close(self.device_hub_dialog)
+                    self.device_hub_dialog = nil
+                end
+                self:scanBluetoothDevices()
             end,
         },
     })
 
-    self.paired_dialog = ButtonDialog:new {
-        title = _("已配对蓝牙设备"),
-        buttons = rows,
+    table.insert(button_rows, {
+        {
+            text = _("手动输入 MAC"),
+            callback = function()
+                if self.device_hub_dialog then
+                    UIManager:close(self.device_hub_dialog)
+                    self.device_hub_dialog = nil
+                end
+                self:promptManualMac()
+            end,
+        },
+        {
+            text = _("关闭"),
+            callback = function()
+                if self.device_hub_dialog then
+                    UIManager:close(self.device_hub_dialog)
+                    self.device_hub_dialog = nil
+                end
+            end,
+        },
+    })
+
+    self.device_hub_dialog = ButtonDialog:new {
+        title = table.concat(title_lines, "\n"),
+        buttons = button_rows,
         tap_close_callback = function()
-            self.paired_dialog = nil
+            self.device_hub_dialog = nil
         end,
     }
-    UIManager:show(self.paired_dialog)
+    UIManager:show(self.device_hub_dialog)
+end
+
+function KindleBtSetup:handleInventoryDevice(device)
+    if device.status == "ready" and device.input_path then
+        self:confirmWriteControllerSettings(device.input_path)
+    elseif device.status == "scanned" and device.mac then
+        self:confirmPairDevice(device.mac, device.name)
+    else
+        self:showInventoryDeviceDetails(device)
+    end
+end
+
+function KindleBtSetup:showInventoryDeviceDetails(device)
+    local lines = {
+        Core.deviceLabel(device),
+        self:getDeviceStatusText(device),
+    }
+    if device.mac then table.insert(lines, string.format(_("MAC：%s"), device.mac)) end
+    if device.dev_type then table.insert(lines, string.format(_("类型：%s"), device.dev_type)) end
+    if device.addr_type then table.insert(lines, string.format(_("地址类型：%s"), device.addr_type)) end
+    if device.status == "paired" then
+        table.insert(lines, "")
+        table.insert(lines, _("请打开该蓝牙设备并确认它已连接，然后刷新设备列表。"))
+    end
+
+    local button_rows = {}
+    if device.status == "scanned" and device.mac then
+        table.insert(button_rows, {
+            {
+                text = _("配对"),
+                callback = function()
+                    if self.inventory_detail_dialog then
+                        UIManager:close(self.inventory_detail_dialog)
+                        self.inventory_detail_dialog = nil
+                    end
+                    self:confirmPairDevice(device.mac, device.name)
+                end,
+            },
+        })
+    end
+    table.insert(button_rows, {
+        {
+            text = _("刷新设备列表"),
+            callback = function()
+                if self.inventory_detail_dialog then
+                    UIManager:close(self.inventory_detail_dialog)
+                    self.inventory_detail_dialog = nil
+                end
+                self:showDeviceConnectionHub()
+            end,
+        },
+        {
+            text = _("关闭"),
+            callback = function()
+                if self.inventory_detail_dialog then
+                    UIManager:close(self.inventory_detail_dialog)
+                    self.inventory_detail_dialog = nil
+                end
+            end,
+        },
+    })
+
+    self.inventory_detail_dialog = ButtonDialog:new {
+        title = table.concat(lines, "\n"),
+        buttons = button_rows,
+        tap_close_callback = function()
+            self.inventory_detail_dialog = nil
+        end,
+    }
+    UIManager:show(self.inventory_detail_dialog)
+end
+
+function KindleBtSetup:showPairedDevices()
+    self:showDeviceConnectionHub()
 end
 
 function KindleBtSetup:showPairedDeviceDetails(device)
@@ -829,6 +1038,12 @@ function KindleBtSetup:addToMainMenu(menu_items)
         sorting_hint = "tools",
         sub_item_table = {
             {
+                text = _("设备连接"),
+                callback = function()
+                    self:showDeviceConnectionHub()
+                end,
+            },
+            {
                 text = _("环境检查"),
                 callback = function()
                     self:showEnvironmentReport()
@@ -855,7 +1070,7 @@ function KindleBtSetup:addToMainMenu(menu_items)
             {
                 text = _("已配对设备"),
                 callback = function()
-                    self:showPairedDevices()
+                    self:showDeviceConnectionHub()
                 end,
             },
             {

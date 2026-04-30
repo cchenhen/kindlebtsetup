@@ -25,9 +25,9 @@
 
 - 环境检查：显示 Kindle 状态、蓝牙状态、系统文件状态和最近备份。
 - 一键系统准备：写入蓝牙 HID 所需 udev 规则和辅助脚本。
-- 蓝牙扫描：优先尝试 `ace_bt_cli` 的 `classic scan`。
+- 设备连接：优先读取 Kindle 已配对设备，并查找对应 `/dev/input/eventX`。
+- 蓝牙扫描：作为辅助入口，尝试 `ace_bt_cli` 的 `classic scan` 并合并到设备连接页。
 - 手动 MAC 兜底：扫描不到 HID 设备时，仍可输入 MAC 配对。
-- 已配对设备：读取 Kindle 蓝牙配置并查找对应 `/dev/input/eventX`。
 - 写入控制器插件：确认后更新 `settings/kindlebtcontroller.lua` 的 `device_path`，保留按键映射。
 - 一键回滚：还原系统文件、删除本插件创建的 CoreDump 标记、恢复旧 `device_path`。
 
@@ -52,10 +52,10 @@ cp -r plugin/kindlebtsetup.koplugin /mnt/us/koreader/plugins/
 
 1. 打开「环境检查」确认设备状态。
 2. 执行「一键系统准备」。
-3. 将蓝牙设备置于配对模式。
-4. 执行「扫描蓝牙设备」。
-5. 如果扫描不到，使用「手动输入 MAC 配对」。
-6. 配对后在结果页或「已配对设备」中把输入设备路径写入控制器插件。
+3. 先在 Kindle 蓝牙设置中配对设备，或使用插件的「扫描蓝牙设备 / 手动输入 MAC 配对」。
+4. 打开「设备连接」，刷新设备列表。
+5. 如果设备显示「可用」，点击它并把输入设备路径写入控制器插件。
+6. 如果设备显示「已配对，未发现输入设备」，打开蓝牙设备、等待连接后刷新。
 7. 打开 `kindlebtcontroller.koplugin` 的按键检测或按键配置完成映射。
 
 ### 备份与回滚
